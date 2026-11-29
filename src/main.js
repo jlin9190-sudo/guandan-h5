@@ -3,12 +3,13 @@ import {
   PLACE_NAME,
   SEAT_NAME,
   cardText,
+  facePoint,
   isWild,
   listCards,
   partnerSeat,
 } from './cards.js'
 import { classifyAll } from './hands.js'
-import { beginDeal, dispatch, legalReturn, legalTribute, newMatch } from './deal.js'
+import { beginDeal, canReturn, dispatch, legalReturn, legalTribute, newMatch } from './deal.js'
 import { chooseAction } from './ai.js'
 import { exportDeal } from './export.js'
 import { loadDemo } from './demo.js'
@@ -174,11 +175,11 @@ function handRowCapacity() {
   const w = window.innerWidth
   const h = window.innerHeight
   if (h <= 500) {
-    const fit = Math.max(8, Math.floor((w - 42 - 52) / 46) + 1)
+    const fit = Math.max(8, Math.floor((w - 42 - 54) / 48) + 1)
     return Math.min(14, fit)
   }
   if (w <= 720) {
-    return Math.max(6, Math.floor((w - 26 - 52) / 44) + 1)
+    return Math.max(6, Math.floor((w - 28 - 54) / 48) + 1)
   }
   const avail = Math.min(1240, w) - 72
   return Math.max(10, Math.min(16, Math.floor((avail - 74) / 60) + 1))
@@ -265,6 +266,17 @@ function seatHtml(seat, area, legalIds, passedSeats) {
   </section>`
 }
 
+function returnGuide(deal) {
+  const hand = deal.hands[deal.turn] || []
+  if (hand.some((card) => canReturn(card, deal.level))) {
+    return '请选择高亮的10及以下牌还贡（逢人配除外）'
+  }
+  if (hand.length > 0 && hand.every((card) => facePoint(card) > 10)) {
+    return '全手均大于10，请还高亮的最小一张牌'
+  }
+  return '没有10及以下可还的牌，请还高亮的最小一张'
+}
+
 function trickHtml(animateTrick) {
   const deal = state.current
   if (deal.phase === 'tribute' || deal.phase === 'return') {
@@ -272,7 +284,7 @@ function trickHtml(animateTrick) {
     const phaseTitle = isTribute ? '进贡阶段' : '还贡阶段'
     const guide = isTribute
       ? '请选择高亮的最大牌进贡（逢人配除外）'
-      : '请选择高亮的10及以下牌还贡（逢人配除外）'
+      : returnGuide(deal)
     const recent = deal.events.filter((e) => e.action === '进贡' || e.action === '还贡').slice(-2)
     const preview = recent.length
       ? `<div class="phase-history">${recent.map((e) => `<span class="phase-chip">${esc(SEAT_NAME[e.seat])} ${esc(e.action)} ${esc(listCards(e.cards))}</span>`).join('')}</div>`
