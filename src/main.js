@@ -28,6 +28,46 @@ let exportText = ''
 let hintText = ''
 let hideResult = false
 let aiSerial = 0
+let lastTrickKey = ''
+let lastHandCap = 0
+
+const SEAT_DIR = ['南', '东', '北', '西']
+
+const SUIT_PATH = {
+  S: '<path d="M12 2C9.5 6.2 4 10.1 4 14.3c0 2.6 2 4.5 4.4 4.5 1.3 0 2.3-.5 3-1.4-.1 1.6-.6 3-1.9 4.1h5c-1.3-1.1-1.8-2.5-1.9-4.1.7.9 1.7 1.4 3 1.4 2.4 0 4.4-1.9 4.4-4.5C20 10.1 14.5 6.2 12 2Z"/>',
+  H: '<path d="M12 21.2C11.5 20.8 3.5 15 3.5 9.2 3.5 5.9 6 3.5 9 3.5c1.8 0 3.1.9 3 2.5-.1-1.6 1.2-2.5 3-2.5 3 0 5.5 2.4 5.5 5.7 0 5.8-8 11.6-8.5 12Z"/>',
+  D: '<path d="M12 2.2 20.2 12 12 21.8 3.8 12 12 2.2Z"/>',
+  C: '<path d="M12 2.6a4.1 4.1 0 0 0-3.4 6.4 4.2 4.2 0 1 0 .6 7.9c.9-.2 1.6-.7 2.1-1.4-.1 1.8-.6 3.3-2 4.5h5.4c-1.4-1.2-1.9-2.7-2-4.5.5.7 1.2 1.2 2.1 1.4a4.2 4.2 0 1 0 .6-7.9A4.1 4.1 0 0 0 12 2.6Z"/>',
+}
+
+function suitSvg(suit, cls = 'suit-svg') {
+  const path = SUIT_PATH[suit]
+  if (!path) return ''
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${path}</svg>`
+}
+
+function jokerArtSvg(isBig) {
+  if (isBig) {
+    return `<svg class="joker-svg" viewBox="0 0 48 52" aria-hidden="true">
+      <path d="M8 31 5 15l11 8 8-14 8 14 11-8-3 16Z" fill="#e6b647" stroke="#8c1d28" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M12 29.5 10 20l7 5 7-11 7 11 7-5-2 9.5Z" fill="#f7da86" opacity="0.65"/>
+      <rect x="8" y="33" width="32" height="5.5" rx="2.5" fill="#c82333"/>
+      <circle cx="24" cy="7" r="2.8" fill="#c82333"/>
+      <circle cx="5" cy="13.5" r="2.3" fill="#e0a938"/>
+      <circle cx="43" cy="13.5" r="2.3" fill="#e0a938"/>
+      <polygon points="24,18 26.2,23.5 32,24 27.5,27.8 29,33.2 24,30.2 19,33.2 20.5,27.8 16,24 21.8,23.5" fill="#c82333"/>
+      <circle cx="15" cy="35.7" r="1.3" fill="#f9df8e"/>
+      <circle cx="24" cy="35.7" r="1.5" fill="#f9df8e"/>
+      <circle cx="33" cy="35.7" r="1.3" fill="#f9df8e"/>
+    </svg>`
+  }
+  return `<svg class="joker-svg" viewBox="0 0 48 52" aria-hidden="true">
+    <path d="M24 6 29.5 20.5 44 26 29.5 31.5 24 46 18.5 31.5 4 26 18.5 20.5Z" fill="#1e2430" stroke="#7d8da6" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M24 13 27.2 22.8 37 26 27.2 29.2 24 39 20.8 29.2 11 26 20.8 22.8Z" fill="#3a475e"/>
+    <circle cx="24" cy="26" r="4.2" fill="#e6edf7"/>
+    <circle cx="24" cy="26" r="1.8" fill="#1e2430"/>
+  </svg>`
+}
 
 function esc(value) {
   return String(value).replace(/[&<>"']/g, (ch) => ({
@@ -86,52 +126,203 @@ function canSee(seat) {
   return seat === deal.turn
 }
 
-function cardFace(card, level, legalIds, live) {
-  const red = card.suit === 'H' || card.suit === 'D' || card.rank === 'BJ'
+function cardFace(card, level, legalIds, live, extraStyle = '') {
+  const isBigJoker = card.rank === 'BJ'
+  const isSmallJoker = card.rank === 'SJ'
+  const joker = isBigJoker || isSmallJoker
+  const red = card.suit === 'H' || card.suit === 'D' || isBigJoker
+  const wild = isWild(card, level)
+  const isLevel = !joker && card.rank === level
+  const isSelected = live && selected.has(card.id)
   const classes = ['card']
   if (red) classes.push('red')
-  if (live && selected.has(card.id)) classes.push('on')
+  if (joker) classes.push('joker', isBigJoker ? 'joker-big' : 'joker-small')
+  if (wild) classes.push('wild')
+  else if (isLevel) classes.push('level-card')
+  if (isSelected) classes.push('on')
   if (live && legalIds.has(card.id)) classes.push('legal')
-  const mark = isWild(card, level) ? '<i>配</i>' : ''
   const tag = live ? 'button' : 'div'
   const id = live ? ` data-id="${esc(card.id)}"` : ''
   const type = live ? ' type="button"' : ''
-  return `<${tag} class="${classes.join(' ')}"${type}${id}>${esc(cardText(card))}${mark}</${tag}>`
+  const pressed = live ? ` aria-pressed="${isSelected}"` : ''
+  const label = ` aria-label="${esc(cardText(card))}${wild ? ' 逢人配' : ''}"`
+  const styleAttr = extraStyle ? ` style="${extraStyle}"` : ''
+  const wildMark = wild ? '<i class="wild-seal" aria-hidden="true">配</i>' : ''
+
+  if (joker) {
+    const cn = isBigJoker ? '大王' : '小王'
+    const corner = '<span class="joker-letters" aria-hidden="true">JOKER</span>'
+    return `<${tag} class="${classes.join(' ')}"${type}${id}${pressed}${label}${styleAttr}>
+      <span class="card-corner tl">${corner}</span>
+      <span class="card-center joker-center">${jokerArtSvg(isBigJoker)}<span class="joker-cn">${cn}</span></span>
+      <span class="card-corner br" aria-hidden="true">${corner}</span>
+    </${tag}>`
+  }
+
+  const rankText = esc(card.rank)
+  const pipSmall = suitSvg(card.suit, 'suit-svg suit-small')
+  const pipBig = suitSvg(card.suit, 'suit-svg suit-big')
+  const levelRibbon = isLevel && !wild ? '<span class="level-dot" aria-hidden="true">级</span>' : ''
+  return `<${tag} class="${classes.join(' ')}"${type}${id}${pressed}${label}${styleAttr}>
+    <span class="card-corner tl" aria-hidden="true"><span class="rank">${rankText}</span>${pipSmall}</span>
+    <span class="card-center" aria-hidden="true">${pipBig}${wildMark}${levelRibbon}</span>
+    <span class="card-corner br" aria-hidden="true"><span class="rank">${rankText}</span>${pipSmall}</span>
+  </${tag}>`
 }
 
-function cardsHtml(cards, level, legalIds, mine) {
-  if (!mine) return `<div class="back">${cards.length}</div>`
+function handRowCapacity() {
+  const w = window.innerWidth
+  const h = window.innerHeight
+  if (h <= 500) {
+    const fit = Math.max(8, Math.floor((w - 42 - 52) / 46) + 1)
+    return Math.min(14, fit)
+  }
+  if (w <= 720) {
+    return Math.max(6, Math.floor((w - 26 - 52) / 44) + 1)
+  }
+  const avail = Math.min(1240, w) - 72
+  return Math.max(10, Math.min(16, Math.floor((avail - 74) / 60) + 1))
+}
+
+function splitHandRows(cards) {
+  const total = cards.length
+  if (!total) return []
+  const cap = handRowCapacity()
+  lastHandCap = cap
+  const rowCount = Math.max(1, Math.ceil(total / cap))
+  const rows = []
+  let start = 0
+  for (let i = 0; i < rowCount; i++) {
+    const size = Math.ceil((total - start) / (rowCount - i))
+    rows.push(cards.slice(start, start + size))
+    start += size
+  }
+  return rows
+}
+
+function cardsHtml(cards, level, legalIds, mine, splitRows = false) {
+  if (!mine) {
+    if (cards.length === 0) return '<div class="back-empty">已出完</div>'
+    const layers = cards.length >= 10 ? 3 : cards.length >= 2 ? 2 : 1
+    return `<div class="back" data-layers="${layers}" aria-label="剩余${cards.length}张">
+      <span class="back-art" aria-hidden="true"></span>
+      <span class="back-count">${cards.length}</span>
+    </div>`
+  }
+  if (splitRows) {
+    const rows = splitHandRows(cards)
+    return rows.map((row) => `<div class="hand-row">${row.map((card) => cardFace(card, level, legalIds, true)).join('')}</div>`).join('')
+  }
   return cards.map((card) => cardFace(card, level, legalIds, true)).join('')
 }
 
-function seatHtml(seat, area, legalIds) {
+function passedSeatsInTrick(deal) {
+  const passed = new Set()
+  if (deal.phase !== 'play' || !deal.trick.top || !deal.trick.passes) return passed
+  const tail = deal.events.slice(-deal.trick.passes)
+  for (const event of tail) {
+    if (event.action === '不要') passed.add(event.seat)
+  }
+  return passed
+}
+
+function seatHtml(seat, area, legalIds, passedSeats) {
   const deal = state.current
   const place = placeOf(seat)
-  const badge = place >= 0 ? PLACE_NAME[place] : ''
+  const badge = place >= 0 ? `<span class="place-badge place-${place + 1}">${esc(PLACE_NAME[place])}</span>` : ''
   const mine = canSee(seat)
-  const handClass = mine && area === 'south' ? 'cards hand' : 'cards'
-  return `<section class="seat ${area}">
-    <header>${esc(seatTitle(seat))} ${deal.hands[seat].length}张 ${esc(badge)}</header>
-    <div class="${handClass}">${cardsHtml(deal.hands[seat], deal.level, legalIds, mine)}</div>
+  const count = deal.hands[seat].length
+  const active = !deal.result && deal.turn === seat
+  const teamClass = state.mode === 'ai'
+    ? (seat % 2 === state.humanSeat % 2 ? 'team-ally' : 'team-foe')
+    : (seat % 2 === 0 ? 'team-ally' : 'team-foe')
+  const phaseLabel = deal.phase === 'tribute' ? '进贡' : deal.phase === 'return' ? '还贡' : '出牌'
+  const activePill = active ? `<span class="turn-pill">${phaseLabel}中</span>` : ''
+  const passBubble = passedSeats.has(seat) ? '<div class="pass-bubble" role="status">不要</div>' : ''
+  const handClass = mine && area === 'south'
+    ? 'cards hand'
+    : mine
+      ? 'cards revealed'
+      : 'cards back-wrap'
+  const countClass = count === 0 ? 'count-pill empty' : count <= 5 ? 'count-pill low' : 'count-pill'
+  const seatClasses = ['seat', area, teamClass]
+  if (active) seatClasses.push('active')
+  if (place >= 0) seatClasses.push('finished')
+  return `<section class="${seatClasses.join(' ')}">
+    <header class="seat-bar">
+      <span class="avatar" aria-hidden="true"><span>${SEAT_DIR[seat]}</span></span>
+      <div class="seat-meta">
+        <div class="seat-name-row">
+          <span class="seat-name">${esc(seatTitle(seat))}</span>
+          ${badge}
+          ${activePill}
+        </div>
+        <span class="${countClass}">${count}张</span>
+      </div>
+      ${passBubble}
+    </header>
+    <div class="${handClass}">${cardsHtml(deal.hands[seat], deal.level, legalIds, mine, mine && area === 'south')}</div>
   </section>`
 }
 
-function trickHtml() {
+function trickHtml(animateTrick) {
   const deal = state.current
-  if (!deal.trick.top) return `<p>${esc(deal.note || '出牌')}</p>`
+  if (deal.phase === 'tribute' || deal.phase === 'return') {
+    const isTribute = deal.phase === 'tribute'
+    const phaseTitle = isTribute ? '进贡阶段' : '还贡阶段'
+    const guide = isTribute
+      ? '请选择高亮的最大牌进贡（逢人配除外）'
+      : '请选择高亮的10及以下牌还贡（逢人配除外）'
+    const recent = deal.events.filter((e) => e.action === '进贡' || e.action === '还贡').slice(-2)
+    const preview = recent.length
+      ? `<div class="phase-history">${recent.map((e) => `<span class="phase-chip">${esc(SEAT_NAME[e.seat])} ${esc(e.action)} ${esc(listCards(e.cards))}</span>`).join('')}</div>`
+      : ''
+    return `<div class="phase-panel">
+      <div class="phase-head">
+        <span class="phase-tag">${phaseTitle}</span>
+        <p class="phase-note">${esc(deal.note || phaseTitle)}</p>
+      </div>
+      <p class="phase-guide">${guide}</p>
+      ${preview}
+    </div>`
+  }
+
+  if (!deal.trick.top) {
+    const lastEvent = deal.events.length ? deal.events[deal.events.length - 1] : null
+    const passHint = lastEvent && lastEvent.action === '不要'
+      ? `<div class="pass-bubble center-pass">${esc(SEAT_NAME[lastEvent.seat])} 不要</div>`
+      : ''
+    return `<div class="center-empty">
+      <div class="table-emblem" aria-hidden="true">♠ ♥ ♣ ♦</div>
+      <p class="center-note">${esc(deal.note || '出牌')}</p>
+      ${passHint}
+    </div>`
+  }
+
   const play = deal.trick.top
-  return `<p>${esc(SEAT_NAME[deal.trick.winner])} ${esc(play.label)}</p>
-    <div class="cards">${play.cards.map((card) => cardFace(card, deal.level, new Set(), false)).join('')}</div>`
+  const isBomb = play.kind === 'bomb' || play.kind === 'straightFlush' || play.kind === 'jokerBomb'
+  const total = play.cards.length
+  const animClass = animateTrick ? 'trick-enter' : ''
+  const bombClass = isBomb ? 'trick-bomb' : ''
+  return `<div class="trick-stage ${bombClass}">
+    <div class="trick-meta">
+      <span class="trick-winner">${esc(SEAT_NAME[deal.trick.winner])}</span>
+      <span class="trick-type ${isBomb ? 'is-bomb' : ''}">${esc(play.label)}</span>
+    </div>
+    <div class="cards trick-cards ${animClass}" style="--n:${total}">${play.cards.map((card, idx) => cardFace(card, deal.level, new Set(), false, `--i:${idx}`)).join('')}</div>
+  </div>`
 }
 
 function logHtml() {
-  return state.current.events.slice(-8).map((event) => {
-    if (event.action === '不要') return `<div>${esc(SEAT_NAME[event.seat])} 不要</div>`
-    if (event.action === '抗贡') return `<div>抗贡 双大王</div>`
+  const entries = state.current.events.slice(-8)
+  if (!entries.length) return '<div class="log-empty">牌局开始，等待出牌…</div>'
+  return entries.map((event) => {
+    if (event.action === '不要') return `<div class="log-item is-pass"><span class="log-seat">${esc(SEAT_NAME[event.seat])}</span> <span class="log-tag">不要</span></div>`
+    if (event.action === '抗贡') return '<div class="log-item is-special"><span class="log-tag">抗贡</span> 双大王</div>'
     if (event.action === '进贡' || event.action === '还贡') {
-      return `<div>${esc(SEAT_NAME[event.seat])} ${esc(event.action)} ${esc(listCards(event.cards))}</div>`
+      return `<div class="log-item is-special"><span class="log-seat">${esc(SEAT_NAME[event.seat])}</span> <span class="log-tag">${esc(event.action)}</span> ${esc(listCards(event.cards))}</div>`
     }
-    return `<div>${esc(SEAT_NAME[event.seat])} ${esc(event.type)} ${esc(listCards(event.cards))}</div>`
+    return `<div class="log-item"><span class="log-seat">${esc(SEAT_NAME[event.seat])}</span> <span class="log-type">${esc(event.type)}</span> ${esc(listCards(event.cards))}</div>`
   }).join('')
 }
 
@@ -146,36 +337,50 @@ function levelLine() {
 
 function kindsHtml(options) {
   if (options.length < 2) return ''
-  return `<div class="actions kinds">${options.map((play) => {
+  return `<div class="actions kinds" role="group" aria-label="选择牌型"><span class="kinds-label">选择牌型</span>${options.map((play) => {
     const pressed = (preferKind || options[0].kind) === play.kind
-    return `<button type="button" data-act="kind" data-kind="${esc(play.kind)}" aria-pressed="${pressed}">${esc(play.label)}</button>`
+    return `<button type="button" class="btn-kind" data-act="kind" data-kind="${esc(play.kind)}" aria-pressed="${pressed}">${esc(play.label)}</button>`
   }).join('')}</div>`
 }
 
 function lobbyHtml() {
-  const seat = (value, name) => `<label><input type="radio" name="humanSeat" value="${value}" ${lobby.humanSeat === value ? 'checked' : ''}>${name}</label>`
-  const diff = (value) => `<label><input type="radio" name="difficulty" value="${value}" ${lobby.difficulty === value ? 'checked' : ''}>${DIFFICULTY_NAME[value]}</label>`
-  return `<main class="lobby">
+  const seat = (value, name) => `<label class="choice-pill ${lobby.humanSeat === value ? 'checked' : ''}"><input type="radio" name="humanSeat" value="${value}" ${lobby.humanSeat === value ? 'checked' : ''}><span>${name}</span></label>`
+  const diff = (value) => `<label class="choice-pill ${lobby.difficulty === value ? 'checked' : ''}"><input type="radio" name="difficulty" value="${value}" ${lobby.difficulty === value ? 'checked' : ''}><span>${DIFFICULTY_NAME[value]}</span></label>`
+  return `<main class="lobby-wrap"><section class="lobby">
+    <div class="lobby-crest" aria-hidden="true">
+      <span class="crest-suit black">♠</span>
+      <span class="crest-suit red">♥</span>
+      <span class="crest-suit black">♣</span>
+      <span class="crest-suit red">♦</span>
+    </div>
     <h1>掼蛋</h1>
-    <p>两副牌，四人，对家一伙。逆时针出牌。</p>
-    <fieldset>
-      <legend>玩法</legend>
-      <label><input type="radio" name="mode" value="ai" ${lobby.mode === 'ai' ? 'checked' : ''}>人机对战</label>
-      <label><input type="radio" name="mode" value="hotseat" ${lobby.mode === 'hotseat' ? 'checked' : ''}>四人轮流</label>
-    </fieldset>
-    ${lobby.mode === 'ai' ? `<fieldset>
-      <legend>难度</legend>
-      ${diff('easy')}${diff('normal')}${diff('hard')}
-    </fieldset>` : ''}
-    <fieldset>
-      <legend>我的座位</legend>
-      ${seat(0, '南家')}${seat(1, '东家')}${seat(2, '北家')}${seat(3, '西家')}
-    </fieldset>
-    <button type="button" data-act="start">开始</button>
-  </main>`
+    <p class="lobby-sub">两副牌，四人，对家一伙。逆时针出牌。</p>
+    <div class="lobby-form">
+      <fieldset>
+        <legend>玩法</legend>
+        <div class="choice-row">
+          <label class="choice-pill ${lobby.mode === 'ai' ? 'checked' : ''}"><input type="radio" name="mode" value="ai" ${lobby.mode === 'ai' ? 'checked' : ''}><span>人机对战</span></label>
+          <label class="choice-pill ${lobby.mode === 'hotseat' ? 'checked' : ''}"><input type="radio" name="mode" value="hotseat" ${lobby.mode === 'hotseat' ? 'checked' : ''}><span>四人轮流</span></label>
+        </div>
+      </fieldset>
+      ${lobby.mode === 'ai' ? `<fieldset>
+        <legend>难度</legend>
+        <div class="choice-row">
+          ${diff('easy')}${diff('normal')}${diff('hard')}
+        </div>
+      </fieldset>` : ''}
+      <fieldset>
+        <legend>我的座位</legend>
+        <div class="choice-row choice-row-4">
+          ${seat(0, '南家')}${seat(1, '东家')}${seat(2, '北家')}${seat(3, '西家')}
+        </div>
+      </fieldset>
+    </div>
+    <button type="button" class="btn-primary btn-start" data-act="start">开始</button>
+  </section></main>`
 }
 
-function gameHtml() {
+function gameHtml(animateTrick) {
   const deal = state.current
   const legalIds = new Set()
   if (myTurn() && deal.phase === 'tribute') {
@@ -196,32 +401,43 @@ function gameHtml() {
   const thinking = state.mode === 'ai' && !deal.result && deal.turn !== state.humanSeat
   const status = state.error || hintText || deal.note || (thinking ? '思考中' : '')
   const exportable = Boolean((deal.result) || state.archive)
+  const passedSeats = passedSeatsInTrick(deal)
   return `<main class="table">
-    <div class="bar">
-      <h1>掼蛋</h1>
-      <span>${esc(levelLine())}</span>
-      <span>级牌 ${esc(deal.level)} 逢人配 红桃${esc(deal.level)}</span>
-      ${state.mode === 'ai' ? `<span>难度 ${esc(DIFFICULTY_NAME[state.difficulty])}</span>` : ''}
-      <span>第${deal.no}局</span>
-    </div>
+    <header class="bar">
+      <div class="hud-brand">
+        <span class="brand-pip" aria-hidden="true">♦</span>
+        <h1>掼蛋</h1>
+      </div>
+      <div class="hud-chips">
+        <span class="hud-chip hud-levels">${esc(levelLine())}</span>
+        <span class="hud-chip hud-wild">级牌 <strong>${esc(deal.level)}</strong> <span class="wild-inline">逢人配 红桃${esc(deal.level)}</span></span>
+        ${state.mode === 'ai' ? `<span class="hud-chip hud-diff">难度 ${esc(DIFFICULTY_NAME[state.difficulty])}</span>` : ''}
+        <span class="hud-chip hud-deal">第${deal.no}局</span>
+      </div>
+    </header>
     <div class="felt">
-      ${seatHtml(order.top, 'north', legalIds)}
-      ${seatHtml(order.left, 'west', legalIds)}
-      <div class="center">${trickHtml()}</div>
-      ${seatHtml(order.right, 'east', legalIds)}
-      ${seatHtml(order.bottom, 'south', legalIds)}
+      ${seatHtml(order.top, 'north', legalIds, passedSeats)}
+      ${seatHtml(order.left, 'west', legalIds, passedSeats)}
+      <div class="center">${trickHtml(animateTrick)}</div>
+      ${seatHtml(order.right, 'east', legalIds, passedSeats)}
+      ${seatHtml(order.bottom, 'south', legalIds, passedSeats)}
     </div>
-    <div class="status ${state.error ? 'error' : ''}">${esc(status)}</div>
-    ${kindsHtml(options)}
-    <div class="actions">
-      ${deal.phase === 'tribute' ? '<button type="button" data-act="tribute" ' + (myTurn() ? '' : 'disabled') + '>进贡</button>' : ''}
-      ${deal.phase === 'return' ? '<button type="button" data-act="return" ' + (myTurn() ? '' : 'disabled') + '>还贡</button>' : ''}
-      ${deal.phase === 'play' ? `<button type="button" data-act="play" ${myTurn() ? '' : 'disabled'}>出牌</button>
-        <button type="button" data-act="pass" ${myTurn() && deal.trick.top ? '' : 'disabled'}>不要</button>
-        <button type="button" data-act="hint" ${myTurn() ? '' : 'disabled'}>提示</button>` : ''}
-      <button type="button" data-act="export" ${exportable ? '' : 'disabled'}>${state.archive && !deal.result ? '导出上一局' : '导出本局'}</button>
+    <div class="controls">
+      <div class="status ${state.error ? 'error' : ''} ${status ? '' : 'is-empty'}">${esc(status)}</div>
+      ${kindsHtml(options)}
+      <div class="actions main-actions">
+        ${deal.phase === 'tribute' ? '<button type="button" class="btn-primary" data-act="tribute" ' + (myTurn() ? '' : 'disabled') + '>进贡</button>' : ''}
+        ${deal.phase === 'return' ? '<button type="button" class="btn-primary" data-act="return" ' + (myTurn() ? '' : 'disabled') + '>还贡</button>' : ''}
+        ${deal.phase === 'play' ? `<button type="button" class="btn-primary" data-act="play" ${myTurn() ? '' : 'disabled'}>出牌</button>
+          <button type="button" class="btn-secondary" data-act="pass" ${myTurn() && deal.trick.top ? '' : 'disabled'}>不要</button>
+          <button type="button" class="btn-accent" data-act="hint" ${myTurn() ? '' : 'disabled'}>提示</button>` : ''}
+        <button type="button" class="btn-ghost" data-act="export" ${exportable ? '' : 'disabled'}>${state.archive && !deal.result ? '导出上一局' : '导出本局'}</button>
+      </div>
     </div>
-    <div class="log">${logHtml()}</div>
+    <section class="log-box" aria-label="对局动态">
+      <div class="log-title">牌局记录</div>
+      <div class="log">${logHtml()}</div>
+    </section>
     ${deal.result && !hideResult ? resultHtml(deal) : ''}
     ${showExport ? exportHtml() : ''}
     ${covered ? veilHtml() : ''}
@@ -229,32 +445,46 @@ function gameHtml() {
 }
 
 function resultHtml(deal) {
-  const lines = deal.result.finish.map((seat, index) => `${SEAT_NAME[seat]} ${PLACE_NAME[index]}`).join('，')
+  const rankItems = deal.result.finish.map((seat, index) => `<li class="rank-item rank-${index + 1}">
+    <span class="place-badge place-${index + 1}">${esc(PLACE_NAME[index])}</span>
+    <span class="rank-seat">${esc(SEAT_NAME[seat])}</span>
+  </li>`).join('')
   const again = state.winner !== null
-  return `<div class="modal"><div class="panel">
-    <h2>本局结束</h2>
-    <p>${esc(lines)}</p>
-    <p>${esc(deal.result.text)}</p>
-    <div class="actions">
-      <button type="button" data-act="export">导出本局</button>
-      <button type="button" data-act="${again ? 'again' : 'next'}">${again ? '再来一局' : '下一局'}</button>
-      <button type="button" data-act="close">关闭</button>
+  return `<div class="modal" role="dialog" aria-modal="true" aria-label="本局结束"><div class="panel panel-result">
+    <div class="panel-header">
+      <span class="panel-emblem" aria-hidden="true">★</span>
+      <h2>本局结束</h2>
+    </div>
+    <ol class="rank-list">${rankItems}</ol>
+    <p class="result-summary">${esc(deal.result.text)}</p>
+    <div class="actions panel-actions">
+      <button type="button" class="btn-secondary" data-act="export">导出本局</button>
+      <button type="button" class="btn-primary" data-act="${again ? 'again' : 'next'}">${again ? '再来一局' : '下一局'}</button>
+      <button type="button" class="btn-ghost" data-act="close">关闭</button>
     </div>
   </div></div>`
 }
 
 function exportHtml() {
-  return `<div class="modal"><div class="panel">
-    <h2>对局记录</h2>
+  return `<div class="modal" role="dialog" aria-modal="true" aria-label="对局记录"><div class="panel panel-export">
+    <div class="panel-header">
+      <h2>对局记录</h2>
+    </div>
     <pre id="export-text">${esc(exportText)}</pre>
-    <button type="button" data-act="close-export">关闭</button>
+    <div class="actions panel-actions">
+      <button type="button" class="btn-primary" data-act="close-export">关闭</button>
+    </div>
   </div></div>`
 }
 
 function veilHtml() {
-  return `<div class="veil"><div class="panel">
+  return `<div class="veil" role="dialog" aria-modal="true" aria-label="轮换看牌"><div class="panel panel-veil">
+    <div class="veil-card" aria-hidden="true"></div>
+    <h2>轮换座位</h2>
     <p>请${esc(SEAT_NAME[state.current.turn])}看牌</p>
-    <button type="button" data-act="cover">看牌</button>
+    <div class="actions panel-actions">
+      <button type="button" class="btn-primary" data-act="cover">看牌</button>
+    </div>
   </div></div>`
 }
 
@@ -262,7 +492,18 @@ function render() {
   syncCover()
   const hand = document.querySelector('.hand')
   const scroll = hand ? hand.scrollTop : 0
-  app.innerHTML = state ? gameHtml() : lobbyHtml()
+  let animateTrick = false
+  if (state && state.current && state.current.trick && state.current.trick.top) {
+    const deal = state.current
+    const key = `${deal.no}:${deal.trick.winner}:${deal.trick.top.cards.map((c) => c.id).join(',')}`
+    if (key !== lastTrickKey) {
+      animateTrick = true
+      lastTrickKey = key
+    }
+  } else {
+    lastTrickKey = ''
+  }
+  app.innerHTML = state ? gameHtml(animateTrick) : lobbyHtml()
   const nextHand = document.querySelector('.hand')
   if (nextHand) nextHand.scrollTop = scroll
   scheduleAi()
@@ -398,6 +639,10 @@ app.addEventListener('change', (event) => {
     [input.name]: input.name === 'humanSeat' ? Number(input.value) : input.value,
   }
   render()
+})
+
+window.addEventListener('resize', () => {
+  if (state && handRowCapacity() !== lastHandCap) render()
 })
 
 const loaded = demoName ? loadDemo(demoName) : null
