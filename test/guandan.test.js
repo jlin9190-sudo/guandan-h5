@@ -202,6 +202,7 @@ test('tribute returns one card of 10 or less, and equal tributes go clockwise', 
   })
   assert.equal(resist.current.phase, 'play')
   assert.equal(resist.current.turn, 0)
+  assert.match(resist.current.note, /头游先出/)
   assert.equal(resist.current.events[0].action, '抗贡')
   assert.equal(resist.current.hands[1].length, 2)
   assert.equal(resist.current.hands[3].length, 2)
@@ -224,6 +225,90 @@ test('tribute returns one card of 10 or less, and equal tributes go clockwise', 
   forced = act(forced, { type: 'tribute', cardId: '0-S-A' })
   assert.equal(forced.current.phase, 'return')
   assert.equal(cardText(forced.current.events[0].cards[0]), '黑桃A')
+  forced = act(forced, { type: 'return', cardId: '0-S-3' })
+  assert.equal(forced.current.phase, 'play')
+  assert.equal(forced.current.turn, 2)
+  assert.match(forced.current.note, /下游北家首出/)
+  assert.doesNotMatch(forced.current.note, /头游先出/)
+})
+
+test('article 10 names who leads after tribute', () => {
+  const single = beginDeal(Object.assign(newMatch(), { lastFinish: [0, 1, 3, 2] }), {
+    partial: true,
+    hands: [
+      cards([[0, 'S', '3'], [0, 'S', '9']]),
+      cards([[0, 'S', '4']]),
+      [makeCard(0, 'S', 'A'), makeCard(0, 'S', '5')],
+      cards([[0, 'S', '6']]),
+    ],
+  })
+  assert.equal(single.current.tribute.kind, 'single')
+  let afterSingle = act(single, { type: 'tribute', cardId: '0-S-A' })
+  afterSingle = act(afterSingle, { type: 'return', cardId: '0-S-3' })
+  assert.equal(afterSingle.current.turn, 2)
+
+  const biggerFromLast = beginDeal(Object.assign(newMatch(), { lastFinish: [0, 2, 1, 3] }), {
+    partial: true,
+    hands: [
+      cards([[0, 'S', '3'], [0, 'S', '5']]),
+      [makeCard(0, 'J', 'SJ'), makeCard(0, 'S', '6')],
+      cards([[0, 'S', '4'], [0, 'S', '7']]),
+      [makeCard(0, 'J', 'BJ'), makeCard(0, 'S', '8')],
+    ],
+  })
+  assert.equal(biggerFromLast.current.tribute.kind, 'double')
+  let ledByLast = biggerFromLast
+  while (ledByLast.current.phase === 'tribute') {
+    const seat = ledByLast.current.turn
+    const card = ledByLast.current.hands[seat].find((item) => item.rank === 'SJ' || item.rank === 'BJ')
+    ledByLast = act(ledByLast, { type: 'tribute', cardId: card.id })
+  }
+  ledByLast = act(ledByLast, { type: 'return', cardId: '0-S-3' })
+  ledByLast = act(ledByLast, { type: 'return', cardId: '0-S-4' })
+  assert.equal(ledByLast.current.turn, 3)
+  assert.doesNotMatch(ledByLast.current.note, /头游先出/)
+
+  let ledByThird = readyToReturn()
+  ledByThird = act(ledByThird, { type: 'return', cardId: '0-C-10' })
+  ledByThird = act(ledByThird, { type: 'return', cardId: '0-D-4' })
+  assert.equal(ledByThird.current.phase, 'play')
+  assert.equal(ledByThird.current.turn, 1)
+  assert.match(ledByThird.current.note, /东家首出/)
+})
+
+test('the first deal has no tribute, and last place upgrades by 1', () => {
+  const first = beginDeal(newMatch({ seed: 2 }))
+  assert.equal(first.dealNo, 1)
+  assert.equal(first.current.phase, 'play')
+  assert.equal(first.current.events.length, 0)
+  assert.equal(first.current.tribute, null)
+
+  let lastPlace = newMatch()
+  lastPlace = beginDeal(lastPlace, {
+    partial: true,
+    hands: [
+      cards([[0, 'S', '3']]),
+      cards([[0, 'S', '4']]),
+      cards([[0, 'S', '5']]),
+      cards([[0, 'S', '6']]),
+    ],
+  })
+  lastPlace = act(lastPlace, { type: 'play', cardIds: ['0-S-3'], kind: 'single' })
+  lastPlace = act(lastPlace, { type: 'play', cardIds: ['0-S-4'], kind: 'single' })
+  lastPlace = act(lastPlace, { type: 'pass' })
+  lastPlace = act(lastPlace, { type: 'play', cardIds: ['0-S-6'], kind: 'single' })
+  assert.deepEqual(lastPlace.current.result.finish, [0, 1, 3, 2])
+  assert.equal(lastPlace.levels[0], '3')
+  assert.match(lastPlace.current.result.text, /升级1级，2->3/)
+})
+
+test('a hand above 10 returns its smallest card, including a joker or wild', () => {
+  const queen = legalReturn(cards([[0, 'S', 'Q'], [0, 'J', 'SJ'], [0, 'J', 'BJ']]), '2')
+  assert.deepEqual(queen.map((card) => card.id), ['0-S-Q'])
+  const joker = legalReturn([makeCard(0, 'J', 'SJ'), makeCard(0, 'J', 'BJ')], '2')
+  assert.deepEqual(joker.map((card) => card.id), ['0-J-SJ'])
+  const wild = legalReturn([makeCard(0, 'H', 'A'), makeCard(1, 'J', 'BJ')], 'A')
+  assert.deepEqual(wild.map((card) => card.id), ['0-H-A'])
 })
 
 test('rank changes, passing A, and three failures stay at A', () => {
@@ -376,10 +461,10 @@ test('a finished deal exports tribute, plays, rank, and the level change', () =>
   const match = finishedSample()
   const text = exportDeal(match)
   const finish = match.current.result.finish
-  assert.equal(finish[0], 0)
-  assert.equal(finish[1], 2)
-  assert.equal(match.levels[0], '5')
-  assert.equal(match.levels[1], '2')
+  assert.equal(finish[0], 1)
+  assert.equal(finish[1], 3)
+  assert.equal(match.levels[0], '2')
+  assert.equal(match.levels[1], '5')
   assert.match(text, /掼蛋对局记录/)
   assert.match(text, /第2局/)
   assert.match(text, /本局级牌: 2/)
@@ -398,13 +483,14 @@ test('a finished deal exports tribute, plays, rank, and the level change', () =>
   }
   const plays = text.split('\n').filter((line) => line.includes(' 出牌 '))
   assert.ok(plays.length >= 27)
-  assert.ok(plays.some((line) => /南家 出牌 单张 \S+ 级数2/.test(line)))
+  assert.match(plays[0], /东家 出牌 /)
+  assert.match(text, /5\. 东家 出牌 /)
   const places = ['头游', '二游', '三游', '末游']
   const names = ['南家', '东家', '北家', '西家']
   const rankLine = `名次: ${finish.map((seat, index) => `${names[seat]}${places[index]}`).join(' ')}`
   assert.ok(text.includes(rankLine))
-  assert.match(text, /过级结果: 南北方升级3级，2->5/)
-  assert.match(text, /结束后南北方: 5/)
+  assert.match(text, /过级结果: 东西方升级3级，2->5/)
+  assert.match(text, /结束后东西方: 5/)
 })
 
 test('visible copy says 掼蛋', () => {
@@ -419,7 +505,7 @@ test('visible copy says 掼蛋', () => {
   for (const path of ['src', 'docs', 'index.html', 'README.md']) consider(path)
   const bad = files.filter((path) => {
     const text = readFileSync(path, 'utf8')
-    return text.includes('揲蛋') || text.includes('捣蛋')
+    return text.includes('揲蛋') || text.includes('捣蛋') || text.includes('掴蛋')
   })
   assert.deepEqual(bad, [])
   assert.match(readFileSync('index.html', 'utf8'), /掼蛋/)

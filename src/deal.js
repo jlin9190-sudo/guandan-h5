@@ -200,10 +200,13 @@ export function canReturn(card, level) {
 export function legalReturn(hand, level) {
   const ok = hand.filter((card) => canReturn(card, level))
   if (ok.length) return ok
-  const fallback = hand.filter((card) => !isWild(card, level) && card.rank !== 'SJ' && card.rank !== 'BJ')
-  if (!fallback.length) return []
-  const lowest = Math.min(...fallback.map((card) => facePoint(card)))
-  return fallback.filter((card) => facePoint(card) === lowest)
+  const everyCardAboveTen = hand.length > 0 && hand.every((card) => facePoint(card) > 10)
+  const pool = everyCardAboveTen
+    ? hand
+    : hand.filter((card) => !isWild(card, level) && card.rank !== 'SJ' && card.rank !== 'BJ')
+  if (!pool.length) return []
+  const lowest = Math.min(...pool.map((card) => powerRank(card.rank, level)))
+  return pool.filter((card) => powerRank(card.rank, level) === lowest)
 }
 
 function fail(match, message) {
@@ -386,7 +389,10 @@ function applyReturn(match, cardId) {
   if (!card) return fail(match, '手牌里没有这张牌')
   const legal = legalReturn(deal.hands[job.from], deal.level)
   if (!legal.some((item) => item.id === card.id)) {
-    return fail(match, '还贡必须是一张10及以下的牌，不能是逢人配')
+    const everyCardAboveTen = deal.hands[job.from].every((item) => facePoint(item) > 10)
+    return fail(match, everyCardAboveTen
+      ? '全手大于10，还最小的一张'
+      : '还贡必须是一张10及以下的牌，不能是逢人配')
   }
   deal.hands[job.from] = deal.hands[job.from].filter((item) => item.id !== card.id)
   deal.hands[job.to].push({ ...card })
@@ -400,10 +406,13 @@ function applyReturn(match, cardId) {
   }
   deal.hands = deal.hands.map((hand) => sortHand(hand, deal.level))
   deal.phase = 'play'
-  deal.turn = deal.tribute.head
+  const opener = deal.tribute.givers.find((giver) => giver.to === deal.tribute.head).seat
+  deal.turn = opener
   deal.openingHands = snapshot(deal.hands)
   deal.trick = blankTrick()
-  deal.note = '头游先出'
+  deal.note = deal.tribute.kind === 'single'
+    ? `下游${SEAT_NAME[opener]}首出`
+    : `${SEAT_NAME[opener]}首出`
   return true
 }
 
