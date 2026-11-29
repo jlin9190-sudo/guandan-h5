@@ -26,6 +26,8 @@ let covered = false
 let coverKey = ''
 let showExport = false
 let exportText = ''
+let exportNotice = ''
+let exportNoticeKind = ''
 let hintText = ''
 let hideResult = false
 let aiSerial = 0
@@ -478,13 +480,19 @@ function resultHtml(deal) {
 }
 
 function exportHtml() {
+  const feedback = exportNotice
+    ? `<p id="export-feedback" class="export-feedback is-${exportNoticeKind}" role="status" aria-live="polite">${esc(exportNotice)}</p>`
+    : ''
   return `<div class="modal" role="dialog" aria-modal="true" aria-label="对局记录"><div class="panel panel-export">
     <div class="panel-header">
       <h2>对局记录</h2>
     </div>
-    <pre id="export-text">${esc(exportText)}</pre>
+    ${feedback}
+    <pre id="export-text" tabindex="0">${esc(exportText)}</pre>
     <div class="actions panel-actions">
-      <button type="button" class="btn-primary" data-act="close-export">关闭</button>
+      <button type="button" class="btn-primary" data-act="copy-export">复制到剪贴板</button>
+      <button type="button" class="btn-secondary" data-act="download-export">下载文本</button>
+      <button type="button" class="btn-ghost" data-act="close-export">关闭</button>
     </div>
   </div></div>`
 }
@@ -526,11 +534,24 @@ function chosenId() {
   return ids.length === 1 ? ids[0] : ''
 }
 
-function downloadExport() {
+function finishedDeal() {
   const deal = state.current && state.current.result ? state.current : state.archive
-  if (!deal || !deal.result) return
+  if (!deal || !deal.result) return null
+  return deal
+}
+
+function openExport() {
+  if (!finishedDeal()) return
   exportText = exportDeal(state)
+  exportNotice = ''
+  exportNoticeKind = ''
   showExport = true
+}
+
+function downloadExport() {
+  const deal = finishedDeal()
+  if (!deal) return
+  if (!exportText) exportText = exportDeal(state)
   const file = new Blob([exportText], { type: 'text/plain;charset=utf-8' })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(file)
@@ -541,6 +562,73 @@ function downloadExport() {
     URL.revokeObjectURL(link.href)
     link.remove()
   }, 1500)
+}
+
+function showExportNotice(kind, message) {
+  exportNoticeKind = kind
+  exportNotice = message
+  render()
+}
+
+function selectExportText() {
+  const node = document.getElementById('export-text')
+  if (!node) return false
+  node.focus({ preventScroll: true })
+  const selection = window.getSelection()
+  if (!selection) return false
+  selection.removeAllRanges()
+  const range = document.createRange()
+  range.selectNodeContents(node)
+  selection.addRange(range)
+  return selection.toString().length > 0
+}
+
+function copyWithExecCommand(text) {
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.top = '0'
+  area.style.left = '0'
+  area.style.width = '1px'
+  area.style.height = '1px'
+  area.style.opacity = '0'
+  area.style.pointerEvents = 'none'
+  document.body.appendChild(area)
+  area.focus()
+  area.select()
+  area.setSelectionRange(0, area.value.length)
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
+  area.remove()
+  return ok
+}
+
+async function copyExport() {
+  const text = exportText
+  if (!text) return
+  const writer = navigator.clipboard && typeof navigator.clipboard.writeText === 'function'
+    ? navigator.clipboard.writeText.bind(navigator.clipboard)
+    : null
+  if (writer) {
+    try {
+      await writer(text)
+      showExportNotice('ok', '已复制到剪贴板')
+      return
+    } catch {
+      // Clipboard API missing or blocked. Fall through without discarding the record.
+    }
+  }
+  if (copyWithExecCommand(text)) {
+    showExportNotice('ok', '已复制到剪贴板')
+    return
+  }
+  showExportNotice('err', '无法写入剪贴板，已选中全部记录，请手动复制')
+  selectExportText()
 }
 
 function applyUser(action) {
@@ -592,6 +680,8 @@ function onClick(event) {
   }
   if (act === 'close-export') {
     showExport = false
+    exportNotice = ''
+    exportNoticeKind = ''
     render()
     return
   }
@@ -622,9 +712,11 @@ function onClick(event) {
     render()
   }
   if (act === 'export') {
-    downloadExport()
+    openExport()
     render()
   }
+  if (act === 'download-export') downloadExport()
+  if (act === 'copy-export') copyExport()
   if (act === 'next') applyUser({ type: 'next' })
   if (act === 'again') applyUser({ type: 'again' })
 }

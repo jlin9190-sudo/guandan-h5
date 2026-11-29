@@ -6,7 +6,7 @@ import { cardText, makeCard, makeDeck } from '../src/cards.js'
 import { beats, classifyAll, resolvePlay } from '../src/hands.js'
 import { beginDeal, createPosition, dispatch, legalReturn, newMatch } from '../src/deal.js'
 import { chooseAction } from '../src/ai.js'
-import { exportDeal } from '../src/export.js'
+import { ANALYSIS_HANDOFF, assembleExportText, exportDeal, formatDeal } from '../src/export.js'
 import { finishedSample, readyToReturn } from '../src/sample.js'
 
 function cards(list) {
@@ -491,6 +491,37 @@ test('a finished deal exports tribute, plays, rank, and the level change', () =>
   assert.ok(text.includes(rankLine))
   assert.match(text, /过级结果: 东西方升级3级，2->5/)
   assert.match(text, /结束后东西方: 5/)
+})
+
+test('export text is the fixed analysis handoff plus the complete original record', () => {
+  const match = finishedSample()
+  const deal = match.current
+  const body = formatDeal(deal, match)
+  const text = exportDeal(match)
+  assert.equal(assembleExportText(body), text)
+  assert.equal(text, `${ANALYSIS_HANDOFF}\n\n${body}`)
+  assert.equal(text.startsWith(ANALYSIS_HANDOFF), true)
+  assert.equal(text.endsWith(body), true)
+  assert.match(body, /^掼蛋对局记录\n/)
+  assert.equal(body.includes('规则基准'), false)
+  assert.match(ANALYSIS_HANDOFF, /这是一局掼蛋对局记录/)
+  assert.equal(ANALYSIS_HANDOFF.includes('体总 2022《竞技掼蛋竞赛规则（试行）》'), true)
+  assert.match(ANALYSIS_HANDOFF, /请只根据这份记录分析本局/)
+  assert.match(ANALYSIS_HANDOFF, /关键决策、可能的失误与替代打法、牌局进程，以及进贡 \/ 还贡/)
+  assert.match(ANALYSIS_HANDOFF, /不要编造、假设或断言记录中没有的事件/)
+  assert.equal(ANALYSIS_HANDOFF.includes('掼'), true)
+  assert.equal('掼'.codePointAt(0), 0x63bc)
+  const forbidden = [0x63f3, 0x6363, 0x8d50, 0x63f2, 0x63b4, 0x63c0, 0x63f6, 0x63c6]
+  for (const cp of forbidden) {
+    assert.equal([...ANALYSIS_HANDOFF].some((ch) => ch.codePointAt(0) === cp), false)
+    assert.equal([...text].some((ch) => ch.codePointAt(0) === cp), false)
+  }
+  const again = assembleExportText(body)
+  assert.equal(again, text)
+  const main = readFileSync('src/main.js', 'utf8')
+  assert.match(main, /复制到剪贴板/)
+  assert.match(main, /data-act="copy-export"/)
+  assert.match(main, /data-act="download-export"/)
 })
 
 test('visible copy says 掼蛋', () => {

@@ -48,8 +48,22 @@ export function formatDeal(deal, match) {
   return `${lines.join('\n')}\n`
 }
 
+export const ANALYSIS_HANDOFF = [
+  '这是一局掼蛋对局记录。',
+  '规则基准：体总 2022《竞技掼蛋竞赛规则（试行）》。',
+  '请只根据这份记录分析本局：关键决策、可能的失误与替代打法、牌局进程，以及进贡 / 还贡。',
+  '不要编造、假设或断言记录中没有的事件。',
+  '以下是完整对局记录。',
+].join('\n')
+
+export function assembleExportText(recordBody) {
+  const body = String(recordBody)
+  const normalized = body.endsWith('\n') ? body : `${body}\n`
+  return `${ANALYSIS_HANDOFF}\n\n${normalized}`
+}
+
 export function exportDeal(match) {
   const deal = match.current && match.current.result ? match.current : match.archive
   if (!deal || !deal.result) return ''
-  return formatDeal(deal, match)
+  return assembleExportText(formatDeal(deal, match))
 }

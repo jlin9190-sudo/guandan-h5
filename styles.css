@@ -1597,6 +1597,8 @@ button.card.on:hover {
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
   background: rgba(3, 11, 8, 0.82);
   color: #e2efe8;
   border: 1px solid rgba(226, 182, 87, 0.24);
@@ -1607,6 +1609,42 @@ button.card.on:hover {
   line-height: 1.55;
   scrollbar-width: thin;
   scrollbar-color: rgba(226, 182, 87, 0.45) rgba(255, 255, 255, 0.04);
+}
+
+.export-feedback {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.export-feedback.is-ok {
+  background: rgba(23, 103, 71, 0.92);
+  color: #e9fff4;
+  border: 1px solid rgba(125, 224, 181, 0.55);
+}
+
+.export-feedback.is-err {
+  background: rgba(130, 22, 32, 0.92);
+  color: #ffe3de;
+  border: 1px solid rgba(255, 160, 150, 0.65);
+}
+
+.panel-export .panel-actions {
+  width: 100%;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.panel-export .panel-actions button {
+  flex: 1 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  letter-spacing: 0;
 }
 
 .panel-export pre::-webkit-scrollbar,
@@ -2453,10 +2491,21 @@ button.card.on:hover {
   }
 
   .panel-export pre {
-    min-height: 90px;
-    max-height: calc(100dvh - 150px);
+    min-height: 72px;
+    max-height: none;
     padding: 8px 10px;
     font-size: 12px;
+  }
+
+  .export-feedback {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .panel-export .panel-actions button {
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 14px;
   }
 
   .panel-actions {
