@@ -1,0 +1,9 @@
+{
+  "name": "guandan-h5",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "sample": "node scripts/sample-deal.mjs"
+  }
+}
