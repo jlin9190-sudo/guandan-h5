@@ -1,0 +1,94 @@
+TAP version 13
+# Subtest: with no card of 10 or below, the return is the lowest other card
+ok 1 - with no card of 10 or below, the return is the lowest other card
+  ---
+  duration_ms: 1.297543
+  type: 'test'
+  ...
+# Subtest: default match starts at 2 and normal difficulty
+ok 2 - default match starts at 2 and normal difficulty
+  ---
+  duration_ms: 0.24714
+  type: 'test'
+  ...
+# Subtest: bomb ladder, wild heart, and ace straight ends
+ok 3 - bomb ladder, wild heart, and ace straight ends
+  ---
+  duration_ms: 1.964692
+  type: 'test'
+  ...
+# Subtest: full house compares the triple, and tubes and plates use natural order
+ok 4 - full house compares the triple, and tubes and plates use natural order
+  ---
+  duration_ms: 0.301252
+  type: 'test'
+  ...
+# Subtest: a player who passed can play again, and the partner takes the lead
+ok 5 - a player who passed can play again, and the partner takes the lead
+  ---
+  duration_ms: 1.429865
+  type: 'test'
+  ...
+# Subtest: tribute returns one card of 10 or less, and equal tributes go clockwise
+ok 6 - tribute returns one card of 10 or less, and equal tributes go clockwise
+  ---
+  duration_ms: 4.041592
+  type: 'test'
+  ...
+# Subtest: article 10 names who leads after tribute
+ok 7 - article 10 names who leads after tribute
+  ---
+  duration_ms: 2.043093
+  type: 'test'
+  ...
+# Subtest: the first deal has no tribute, and last place upgrades by 1
+ok 8 - the first deal has no tribute, and last place upgrades by 1
+  ---
+  duration_ms: 0.874314
+  type: 'test'
+  ...
+# Subtest: a hand above 10 returns its smallest card, including a joker or wild
+ok 9 - a hand above 10 returns its smallest card, including a joker or wild
+  ---
+  duration_ms: 0.398755
+  type: 'test'
+  ...
+# Subtest: rank changes, passing A, and three failures stay at A
+ok 10 - rank changes, passing A, and three failures stay at A
+  ---
+  duration_ms: 2.053491
+  type: 'test'
+  ...
+# Subtest: three difficulties choose different cards
+ok 11 - three difficulties choose different cards
+  ---
+  duration_ms: 8.43608
+  type: 'test'
+  ...
+# Subtest: a finished deal exports tribute, plays, rank, and the level change
+ok 12 - a finished deal exports tribute, plays, rank, and the level change
+  ---
+  duration_ms: 79.800791
+  type: 'test'
+  ...
+# Subtest: visible copy says 掼蛋
+ok 13 - visible copy says 掼蛋
+  ---
+  duration_ms: 1.256016
+  type: 'test'
+  ...
+# Subtest: ambiguous wild cards can be led as a plate or followed as a tube
+ok 14 - ambiguous wild cards can be led as a plate or followed as a tube
+  ---
+  duration_ms: 0.176892
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 160.506841
