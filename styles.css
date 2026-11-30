@@ -1415,40 +1415,392 @@ button.card.on:hover {
 }
 
 /* ===========================
-   EVENT LOG
+   LAST ORBIT & EVENT LOG
    =========================== */
 
 .log-box {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 8px 14px;
-  border-radius: 12px;
-  background: rgba(6, 18, 14, 0.68);
-  border: 1px solid rgba(226, 182, 87, 0.18);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 240, 198, 0.1);
 }
 
-.log-title {
+.log-head {
   flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.log-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 11px;
+  background: rgba(3, 12, 9, 0.72);
+  border: 1px solid rgba(226, 182, 87, 0.24);
+}
+
+.log-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  user-select: none;
+  transition: transform 0.14s ease, opacity 0.14s ease, color 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.log-tab:hover {
+  color: var(--ink-light);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.log-tab:active {
+  transform: scale(0.97);
+}
+
+.log-tab[aria-selected="true"] {
+  background: linear-gradient(180deg, rgba(226, 182, 87, 0.28) 0%, rgba(168, 118, 30, 0.22) 100%);
+  border-color: rgba(235, 192, 92, 0.56);
+  color: var(--gold-bright);
+  box-shadow: inset 0 1px 0 rgba(250, 227, 158, 0.24), 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+.orbit-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.orbit-status.is-live {
+  background: rgba(226, 182, 87, 0.14);
+  border-color: rgba(226, 182, 87, 0.38);
+  color: var(--gold-bright);
+}
+
+.orbit-status.is-done {
+  background: rgba(39, 144, 103, 0.26);
+  border-color: rgba(112, 214, 169, 0.44);
+  color: #c2f7df;
+}
+
+.log-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.orbit-empty {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed rgba(226, 182, 87, 0.22);
+  color: var(--ink-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.orbit-track {
+  list-style: none;
+  margin: 0;
+  padding: 2px 0;
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(226, 182, 87, 0.35) transparent;
+}
+
+.orbit-arrow {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  color: rgba(226, 182, 87, 0.56);
+  font-size: 14px;
+  font-weight: 800;
+  user-select: none;
+}
+
+.orbit-step {
+  flex: 1 1 0;
+  min-width: 138px;
+  max-width: 268px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(11, 31, 24, 0.88);
+  border: 1px solid rgba(226, 182, 87, 0.24);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.orbit-step.is-local {
+  background: rgba(14, 42, 31, 0.9);
+  border-color: rgba(112, 214, 169, 0.36);
+}
+
+.orbit-step.is-top {
+  border-color: rgba(246, 212, 120, 0.72);
+  box-shadow:
+    0 0 0 1px rgba(246, 212, 120, 0.2),
+    0 4px 12px rgba(0, 0, 0, 0.34);
+}
+
+.orbit-step.is-pass {
+  flex: 0.72 1 0;
+  min-width: 112px;
+  background: rgba(6, 18, 14, 0.56);
+  border-style: dashed;
+  border-color: rgba(189, 210, 199, 0.24);
+  box-shadow: none;
+}
+
+.orbit-step-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.orbit-seq {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(226, 182, 87, 0.18);
+  color: var(--gold-bright);
+  border: 1px solid rgba(226, 182, 87, 0.38);
+}
+
+.orbit-step.is-pass .orbit-seq {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-muted);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.orbit-seat {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-light);
+  white-space: nowrap;
+}
+
+.orbit-step.is-pass .orbit-seat {
+  color: var(--ink-muted);
+}
+
+.orbit-me {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(47, 165, 118, 0.28);
+  border: 1px solid rgba(112, 214, 169, 0.42);
+  color: #c4f7df;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.orbit-type {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(226, 182, 87, 0.16);
+  color: var(--gold-bright);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.orbit-type.is-bomb {
+  background: linear-gradient(180deg, #ff6b52 0%, #be1d2d 100%);
+  color: #fff7dc;
+}
+
+.orbit-step-body {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  min-width: 0;
+}
+
+.orbit-pass-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(189, 210, 199, 0.24);
+  color: var(--ink-muted);
   font-size: 12px;
   font-weight: 700;
-  color: var(--gold-main);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.mini-cards {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 2px 1px;
+  scrollbar-width: none;
+}
+
+.mini-cards::-webkit-scrollbar {
+  display: none;
+}
+
+.mini-cards.is-dense {
+  gap: 0;
+  padding-left: 5px;
+}
+
+.mini-cards.is-dense .mini-card {
+  margin-left: -4px;
+}
+
+.mini-card {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 24px;
+  height: 34px;
+  padding: 2px 3px;
+  border-radius: 4px;
+  border: 1px solid var(--card-border);
+  background: linear-gradient(160deg, var(--card-top) 0%, var(--card-bottom) 100%);
+  color: var(--suit-black);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.36);
+  user-select: none;
+}
+
+.mini-card.red {
+  color: var(--suit-red);
+}
+
+.mini-card.wild {
+  background: linear-gradient(155deg, #fffdf4 0%, #fff0c7 55%, #f8dfa0 100%);
+  border-color: #d99f2b;
+}
+
+.mini-card.level-card {
+  border-color: #d1b57a;
+}
+
+.mini-card.joker-big {
+  background: linear-gradient(160deg, #fffdfa 0%, #fff0ed 100%);
+  border-color: #df9da4;
+}
+
+.mini-card.joker-small {
+  background: linear-gradient(160deg, #fafcff 0%, #eaeff6 100%);
+  border-color: #b7c2d2;
+}
+
+.mini-rank {
+  font-family: var(--font-rank);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+
+.mini-suit {
+  width: 10px;
+  height: 10px;
+}
+
+.mini-joker {
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.05;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  letter-spacing: -0.04em;
+}
+
+.mini-wild {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 8px;
+  font-weight: 900;
+  background: #e1a832;
+  color: #2b1702;
+  border: 1px solid #fff8dc;
 }
 
 .log {
-  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  max-height: 54px;
+  max-height: 76px;
   overflow-y: auto;
   font-size: 12px;
   line-height: 1.5;
   color: var(--ink-muted);
   scrollbar-width: thin;
   scrollbar-color: rgba(226, 182, 87, 0.35) transparent;
+}
+
+.log-idx {
+  color: rgba(226, 182, 87, 0.65);
+  font-size: 11px;
+  margin-right: 2px;
 }
 
 .log-item {
@@ -1597,6 +1949,8 @@ button.card.on:hover {
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
   background: rgba(3, 11, 8, 0.82);
   color: #e2efe8;
   border: 1px solid rgba(226, 182, 87, 0.24);
@@ -1609,8 +1963,45 @@ button.card.on:hover {
   scrollbar-color: rgba(226, 182, 87, 0.45) rgba(255, 255, 255, 0.04);
 }
 
+.export-feedback {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.export-feedback.is-ok {
+  background: rgba(23, 103, 71, 0.92);
+  color: #e9fff4;
+  border: 1px solid rgba(125, 224, 181, 0.55);
+}
+
+.export-feedback.is-err {
+  background: rgba(130, 22, 32, 0.92);
+  color: #ffe3de;
+  border: 1px solid rgba(255, 160, 150, 0.65);
+}
+
+.panel-export .panel-actions {
+  width: 100%;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.panel-export .panel-actions button {
+  flex: 1 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  letter-spacing: 0;
+}
+
 .panel-export pre::-webkit-scrollbar,
 .log::-webkit-scrollbar,
+.orbit-track::-webkit-scrollbar,
 .hand::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -1618,6 +2009,7 @@ button.card.on:hover {
 
 .panel-export pre::-webkit-scrollbar-track,
 .log::-webkit-scrollbar-track,
+.orbit-track::-webkit-scrollbar-track,
 .hand::-webkit-scrollbar-track {
   background: rgba(255, 255, 255, 0.04);
   border-radius: 999px;
@@ -1625,6 +2017,7 @@ button.card.on:hover {
 
 .panel-export pre::-webkit-scrollbar-thumb,
 .log::-webkit-scrollbar-thumb,
+.orbit-track::-webkit-scrollbar-thumb,
 .hand::-webkit-scrollbar-thumb {
   background: rgba(226, 182, 87, 0.42);
   border-radius: 999px;
@@ -1632,6 +2025,7 @@ button.card.on:hover {
 
 .panel-export pre::-webkit-scrollbar-thumb:hover,
 .log::-webkit-scrollbar-thumb:hover,
+.orbit-track::-webkit-scrollbar-thumb:hover,
 .hand::-webkit-scrollbar-thumb:hover {
   background: rgba(246, 212, 120, 0.65);
 }
@@ -1956,19 +2350,101 @@ button.card.on:hover {
   }
 
   .log-box {
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 10px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 6px 8px 8px;
+    border-radius: 12px;
   }
 
-  .log-title {
-    white-space: nowrap;
-    font-size: 11.5px;
+  .log-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .log-tab {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 11px;
+    font-size: 12.5px;
+  }
+
+  .orbit-status {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .orbit-empty {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .orbit-track {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 0;
+    overflow-x: visible;
+  }
+
+  .orbit-arrow {
+    display: none;
+  }
+
+  .orbit-step,
+  .orbit-step.is-pass {
+    min-width: 0;
+    max-width: none;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .orbit-seq {
+    width: 15px;
+    height: 15px;
+    font-size: 10px;
+  }
+
+  .orbit-seat {
+    font-size: 12px;
+  }
+
+  .orbit-type {
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+
+  .orbit-step-body {
+    min-height: 30px;
+  }
+
+  .mini-card {
+    min-width: 22px;
+    height: 30px;
+    padding: 1px 2px;
+  }
+
+  .mini-rank {
+    font-size: 11px;
+  }
+
+  .mini-suit {
+    width: 9px;
+    height: 9px;
+  }
+
+  .mini-joker {
+    font-size: 9px;
   }
 
   .log {
-    max-height: 36px;
+    max-height: 92px;
     font-size: 11.5px;
     line-height: 1.45;
     gap: 2px 10px;
@@ -2401,20 +2877,158 @@ button.card.on:hover {
     min-width: 0;
     flex-direction: row;
     align-items: center;
-    gap: 8px;
-    padding: 4px 10px;
+    gap: 6px;
+    padding: 3px 6px;
     border-radius: 10px;
-    max-height: 50px;
+    max-height: 56px;
     overflow: hidden;
   }
 
-  .log-title {
+  .log-head {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    width: auto;
+  }
+
+  .log-tabs {
+    padding: 1px;
+    gap: 2px;
+    border-radius: 9px;
+  }
+
+  .log-tab {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 6px;
     font-size: 11px;
+    border-radius: 7px;
+  }
+
+  .orbit-status {
+    display: none;
+  }
+
+  .log-body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .orbit-empty {
+    padding: 4px 10px;
+    font-size: 11.5px;
     white-space: nowrap;
   }
 
+  .orbit-track {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .orbit-track::-webkit-scrollbar {
+    height: 3px;
+  }
+
+  .orbit-arrow {
+    display: flex;
+    font-size: 10px;
+  }
+
+  .orbit-step,
+  .orbit-step.is-pass {
+    flex: 0 0 auto;
+    min-width: auto;
+    max-width: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 5px;
+    height: 36px;
+    border-radius: 7px;
+  }
+
+  .orbit-step-head {
+    gap: 3px;
+  }
+
+  .orbit-me,
+  .orbit-type {
+    display: none;
+  }
+
+  .orbit-seq {
+    width: 14px;
+    height: 14px;
+    font-size: 9px;
+  }
+
+  .orbit-seat {
+    font-size: 10.5px;
+  }
+
+  .orbit-step-body {
+    min-height: 0;
+  }
+
+  .orbit-pass-badge {
+    padding: 1px 5px;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
+
+  .mini-cards {
+    gap: 2px;
+    padding: 0;
+  }
+
+  .mini-cards.is-dense {
+    padding-left: 2px;
+  }
+
+  .mini-cards.is-dense .mini-card {
+    margin-left: -2px;
+  }
+
+  .mini-card {
+    flex-direction: row;
+    min-width: 21px;
+    height: 22px;
+    padding: 0 3px;
+    gap: 1.5px;
+    border-radius: 4px;
+  }
+
+  .mini-rank {
+    font-size: 10.5px;
+  }
+
+  .mini-suit {
+    width: 8.5px;
+    height: 8.5px;
+  }
+
+  .mini-joker {
+    writing-mode: horizontal-tb;
+    font-size: 10px;
+  }
+
+  .mini-wild {
+    width: 10px;
+    height: 10px;
+    font-size: 7px;
+    top: -2px;
+    right: -2px;
+  }
+
   .log {
-    max-height: 36px;
+    max-height: 44px;
     font-size: 11px;
     line-height: 1.35;
     gap: 2px 8px;
@@ -2453,10 +3067,21 @@ button.card.on:hover {
   }
 
   .panel-export pre {
-    min-height: 90px;
-    max-height: calc(100dvh - 150px);
+    min-height: 72px;
+    max-height: none;
     padding: 8px 10px;
     font-size: 12px;
+  }
+
+  .export-feedback {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .panel-export .panel-actions button {
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 14px;
   }
 
   .panel-actions {

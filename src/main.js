@@ -13,6 +13,7 @@ import { beginDeal, canReturn, dispatch, legalReturn, legalTribute, newMatch } f
 import { chooseAction } from './ai.js'
 import { exportDeal } from './export.js'
 import { loadDemo } from './demo.js'
+import { computeLastOrbit } from './orbit.js'
 
 const app = document.querySelector('#app')
 const demoName = new URLSearchParams(location.search).get('demo')
@@ -26,11 +27,15 @@ let covered = false
 let coverKey = ''
 let showExport = false
 let exportText = ''
+let exportNotice = ''
+let exportNoticeKind = ''
 let hintText = ''
 let hideResult = false
 let aiSerial = 0
 let lastTrickKey = ''
 let lastHandCap = 0
+let logTab = 'orbit'
+let pauseAi = false
 
 const SEAT_DIR = ['南', '东', '北', '西']
 
@@ -325,16 +330,106 @@ function trickHtml(animateTrick) {
   </div>`
 }
 
-function logHtml() {
-  const entries = state.current.events.slice(-8)
-  if (!entries.length) return '<div class="log-empty">牌局开始，等待出牌…</div>'
-  return entries.map((event) => {
-    if (event.action === '不要') return `<div class="log-item is-pass"><span class="log-seat">${esc(SEAT_NAME[event.seat])}</span> <span class="log-tag">不要</span></div>`
-    if (event.action === '抗贡') return '<div class="log-item is-special"><span class="log-tag">抗贡</span> 双大王</div>'
-    if (event.action === '进贡' || event.action === '还贡') {
-      return `<div class="log-item is-special"><span class="log-seat">${esc(SEAT_NAME[event.seat])}</span> <span class="log-tag">${esc(event.action)}</span> ${esc(listCards(event.cards))}</div>`
+function miniCardHtml(card, level) {
+  const isBigJoker = card.rank === 'BJ'
+  const isSmallJoker = card.rank === 'SJ'
+  const joker = isBigJoker || isSmallJoker
+  const red = card.suit === 'H' || card.suit === 'D' || isBigJoker
+  const wild = isWild(card, level)
+  const isLevel = !joker && card.rank === level
+  const classes = ['mini-card']
+  if (red) classes.push('red')
+  if (joker) classes.push('joker', isBigJoker ? 'joker-big' : 'joker-small')
+  if (wild) classes.push('wild')
+  else if (isLevel) classes.push('level-card')
+  const title = `${cardText(card)}${wild ? ' 逢人配' : ''}`
+  if (joker) {
+    const label = isBigJoker ? '大王' : '小王'
+    return `<span class="${classes.join(' ')}" title="${esc(title)}" aria-label="${esc(title)}"><span class="mini-joker">${label}</span></span>`
+  }
+  return `<span class="${classes.join(' ')}" title="${esc(title)}" aria-label="${esc(title)}"><span class="mini-rank">${esc(card.rank)}</span>${suitSvg(card.suit, 'suit-svg mini-suit')}${wild ? '<i class="mini-wild" aria-hidden="true">配</i>' : ''}</span>`
+}
+
+function orbitHtml(orbit) {
+  const deal = state.current
+  if (!orbit.events.length) {
+    return '<div class="orbit-empty">等待上一圈</div>'
+  }
+  let lastPlayIdx = -1
+  for (let i = orbit.events.length - 1; i >= 0; i--) {
+    if (orbit.events[i].action === '出牌') {
+      lastPlayIdx = i
+      break
     }
-    return `<div class="log-item"><span class="log-seat">${esc(SEAT_NAME[event.seat])}</span> <span class="log-type">${esc(event.type)}</span> ${esc(listCards(event.cards))}</div>`
+  }
+  const items = orbit.events.map((event, idx) => {
+    const isPass = event.action === '不要'
+    const isLocal = state.mode === 'ai'
+      ? event.seat === state.humanSeat
+      : event.seat === orbit.localSeat
+    const isTop = !isPass && idx === lastPlayIdx && Boolean(deal.trick.top) && deal.trick.winner === event.seat
+    const isBomb = !isPass && (event.type === '同花顺' || event.type === '四王炸' || event.type.endsWith('炸'))
+    const stepClasses = ['orbit-step']
+    if (isPass) stepClasses.push('is-pass')
+    if (isLocal) stepClasses.push('is-local')
+    if (isTop) stepClasses.push('is-top')
+    if (isBomb) stepClasses.push('is-bomb')
+    const localTag = state.mode === 'ai' && event.seat === state.humanSeat
+      ? '<span class="orbit-me">我</span>'
+      : ''
+    const typeTag = !isPass && event.type
+      ? `<span class="orbit-type ${isBomb ? 'is-bomb' : ''}">${esc(event.type)}</span>`
+      : ''
+    const cardLevel = event.level || deal.level
+    const cards = event.cards || []
+    const denseClass = cards.length >= 5 ? ' is-dense' : ''
+    const body = isPass
+      ? '<span class="orbit-pass-badge">不要</span>'
+      : `<div class="mini-cards${denseClass}">${cards.map((card) => miniCardHtml(card, cardLevel)).join('')}</div>`
+    const arrow = idx > 0 ? '<li class="orbit-arrow" aria-hidden="true">→</li>' : ''
+    return `${arrow}<li class="${stepClasses.join(' ')}">
+      <div class="orbit-step-head">
+        <span class="orbit-seq" aria-hidden="true">${idx + 1}</span>
+        <span class="orbit-seat">${esc(SEAT_NAME[event.seat])}</span>
+        ${localTag}
+        ${typeTag}
+      </div>
+      <div class="orbit-step-body">${body}</div>
+    </li>`
+  }).join('')
+  return `<ol class="orbit-track" aria-label="上一圈出牌顺序">${items}</ol>`
+}
+
+function orbitStatusHtml(orbit) {
+  const deal = state.current
+  if (logTab === 'full') {
+    return `<span class="orbit-status">共${deal.events.length}条</span>`
+  }
+  if (!orbit.events.length) return ''
+  if (deal.result) return '<span class="orbit-status">本局已结束</span>'
+  if (orbit.complete) {
+    const turnLabel = state.mode === 'ai' && deal.turn === state.humanSeat
+      ? '轮到你'
+      : `轮到${SEAT_NAME[deal.turn]}`
+    return `<span class="orbit-status is-done">已满一圈 · ${esc(turnLabel)}</span>`
+  }
+  if (deal.phase === 'play') {
+    return `<span class="orbit-status is-live">进行中 · 待${esc(SEAT_NAME[deal.turn])}</span>`
+  }
+  return ''
+}
+
+function logHtml() {
+  const entries = state.current.events
+  if (!entries.length) return '<div class="log-empty">牌局开始，等待出牌…</div>'
+  return entries.map((event, idx) => {
+    const num = `<span class="log-idx">#${idx + 1}</span>`
+    if (event.action === '不要') return `<div class="log-item is-pass">${num} <span class="log-seat">${esc(SEAT_NAME[event.seat])}</span> <span class="log-tag">不要</span></div>`
+    if (event.action === '抗贡') return `<div class="log-item is-special">${num} <span class="log-tag">抗贡</span> 双大王</div>`
+    if (event.action === '进贡' || event.action === '还贡') {
+      return `<div class="log-item is-special">${num} <span class="log-seat">${esc(SEAT_NAME[event.seat])}</span> <span class="log-tag">${esc(event.action)}</span> ${esc(listCards(event.cards))}</div>`
+    }
+    return `<div class="log-item">${num} <span class="log-seat">${esc(SEAT_NAME[event.seat])}</span> <span class="log-type">${esc(event.type)}</span> ${esc(listCards(event.cards))}</div>`
   }).join('')
 }
 
@@ -414,6 +509,7 @@ function gameHtml(animateTrick) {
   const status = state.error || hintText || deal.note || (thinking ? '思考中' : '')
   const exportable = Boolean((deal.result) || state.archive)
   const passedSeats = passedSeatsInTrick(deal)
+  const orbit = computeLastOrbit(state)
   return `<main class="table">
     <header class="bar">
       <div class="hud-brand">
@@ -446,9 +542,17 @@ function gameHtml(animateTrick) {
         <button type="button" class="btn-ghost" data-act="export" ${exportable ? '' : 'disabled'}>${state.archive && !deal.result ? '导出上一局' : '导出本局'}</button>
       </div>
     </div>
-    <section class="log-box" aria-label="对局动态">
-      <div class="log-title">牌局记录</div>
-      <div class="log">${logHtml()}</div>
+    <section class="log-box is-${logTab}" aria-label="对局动态">
+      <div class="log-head">
+        <div class="log-tabs" role="tablist" aria-label="记录视图切换">
+          <button type="button" class="log-tab" role="tab" data-act="log-tab" data-tab="orbit" aria-selected="${logTab === 'orbit'}">上一圈</button>
+          <button type="button" class="log-tab" role="tab" data-act="log-tab" data-tab="full" aria-selected="${logTab === 'full'}">完整记录</button>
+        </div>
+        ${orbitStatusHtml(orbit)}
+      </div>
+      <div class="log-body">
+        ${logTab === 'orbit' ? orbitHtml(orbit) : `<div class="log">${logHtml()}</div>`}
+      </div>
     </section>
     ${deal.result && !hideResult ? resultHtml(deal) : ''}
     ${showExport ? exportHtml() : ''}
@@ -478,13 +582,19 @@ function resultHtml(deal) {
 }
 
 function exportHtml() {
+  const feedback = exportNotice
+    ? `<p id="export-feedback" class="export-feedback is-${exportNoticeKind}" role="status" aria-live="polite">${esc(exportNotice)}</p>`
+    : ''
   return `<div class="modal" role="dialog" aria-modal="true" aria-label="对局记录"><div class="panel panel-export">
     <div class="panel-header">
       <h2>对局记录</h2>
     </div>
-    <pre id="export-text">${esc(exportText)}</pre>
+    ${feedback}
+    <pre id="export-text" tabindex="0">${esc(exportText)}</pre>
     <div class="actions panel-actions">
-      <button type="button" class="btn-primary" data-act="close-export">关闭</button>
+      <button type="button" class="btn-primary" data-act="copy-export">复制到剪贴板</button>
+      <button type="button" class="btn-secondary" data-act="download-export">下载文本</button>
+      <button type="button" class="btn-ghost" data-act="close-export">关闭</button>
     </div>
   </div></div>`
 }
@@ -504,6 +614,8 @@ function render() {
   syncCover()
   const hand = document.querySelector('.hand')
   const scroll = hand ? hand.scrollTop : 0
+  const prevLog = document.querySelector('.log')
+  const logScroll = prevLog ? prevLog.scrollTop : null
   let animateTrick = false
   if (state && state.current && state.current.trick && state.current.trick.top) {
     const deal = state.current
@@ -518,6 +630,10 @@ function render() {
   app.innerHTML = state ? gameHtml(animateTrick) : lobbyHtml()
   const nextHand = document.querySelector('.hand')
   if (nextHand) nextHand.scrollTop = scroll
+  const nextLog = document.querySelector('.log')
+  if (nextLog) {
+    nextLog.scrollTop = logScroll === null ? nextLog.scrollHeight : logScroll
+  }
   scheduleAi()
 }
 
@@ -526,11 +642,24 @@ function chosenId() {
   return ids.length === 1 ? ids[0] : ''
 }
 
-function downloadExport() {
+function finishedDeal() {
   const deal = state.current && state.current.result ? state.current : state.archive
-  if (!deal || !deal.result) return
+  if (!deal || !deal.result) return null
+  return deal
+}
+
+function openExport() {
+  if (!finishedDeal()) return
   exportText = exportDeal(state)
+  exportNotice = ''
+  exportNoticeKind = ''
   showExport = true
+}
+
+function downloadExport() {
+  const deal = finishedDeal()
+  if (!deal) return
+  if (!exportText) exportText = exportDeal(state)
   const file = new Blob([exportText], { type: 'text/plain;charset=utf-8' })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(file)
@@ -541,6 +670,73 @@ function downloadExport() {
     URL.revokeObjectURL(link.href)
     link.remove()
   }, 1500)
+}
+
+function showExportNotice(kind, message) {
+  exportNoticeKind = kind
+  exportNotice = message
+  render()
+}
+
+function selectExportText() {
+  const node = document.getElementById('export-text')
+  if (!node) return false
+  node.focus({ preventScroll: true })
+  const selection = window.getSelection()
+  if (!selection) return false
+  selection.removeAllRanges()
+  const range = document.createRange()
+  range.selectNodeContents(node)
+  selection.addRange(range)
+  return selection.toString().length > 0
+}
+
+function copyWithExecCommand(text) {
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.top = '0'
+  area.style.left = '0'
+  area.style.width = '1px'
+  area.style.height = '1px'
+  area.style.opacity = '0'
+  area.style.pointerEvents = 'none'
+  document.body.appendChild(area)
+  area.focus()
+  area.select()
+  area.setSelectionRange(0, area.value.length)
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
+  area.remove()
+  return ok
+}
+
+async function copyExport() {
+  const text = exportText
+  if (!text) return
+  const writer = navigator.clipboard && typeof navigator.clipboard.writeText === 'function'
+    ? navigator.clipboard.writeText.bind(navigator.clipboard)
+    : null
+  if (writer) {
+    try {
+      await writer(text)
+      showExportNotice('ok', '已复制到剪贴板')
+      return
+    } catch {
+      // Clipboard API missing or blocked. Fall through without discarding the record.
+    }
+  }
+  if (copyWithExecCommand(text)) {
+    showExportNotice('ok', '已复制到剪贴板')
+    return
+  }
+  showExportNotice('err', '无法写入剪贴板，已选中全部记录，请手动复制')
+  selectExportText()
 }
 
 function applyUser(action) {
@@ -577,7 +773,17 @@ function onClick(event) {
     selected = new Set()
     showExport = false
     hideResult = false
+    logTab = 'orbit'
+    pauseAi = false
     render()
+    return
+  }
+  if (act === 'log-tab') {
+    const nextTab = button.dataset.tab
+    if (nextTab === 'orbit' || nextTab === 'full') {
+      logTab = nextTab
+      render()
+    }
     return
   }
   if (act === 'cover') {
@@ -592,6 +798,8 @@ function onClick(event) {
   }
   if (act === 'close-export') {
     showExport = false
+    exportNotice = ''
+    exportNoticeKind = ''
     render()
     return
   }
@@ -622,15 +830,18 @@ function onClick(event) {
     render()
   }
   if (act === 'export') {
-    downloadExport()
+    openExport()
     render()
   }
+  if (act === 'download-export') downloadExport()
+  if (act === 'copy-export') copyExport()
   if (act === 'next') applyUser({ type: 'next' })
   if (act === 'again') applyUser({ type: 'again' })
 }
 
 function scheduleAi() {
   window.clearTimeout(scheduleAi.timer)
+  if (pauseAi) return
   if (!state || state.mode !== 'ai' || !state.current || state.current.result) return
   if (state.current.turn === state.humanSeat) return
   const serial = ++aiSerial
@@ -661,6 +872,7 @@ const loaded = demoName ? loadDemo(demoName) : null
 if (loaded) {
   state = loaded.match
   showExport = Boolean(loaded.showExport)
+  pauseAi = Boolean(loaded.pauseAi)
   if (showExport) exportText = exportDeal(state)
 }
 render()

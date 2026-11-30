@@ -6,7 +6,7 @@ import { cardText, makeCard, makeDeck } from '../src/cards.js'
 import { beats, classifyAll, resolvePlay } from '../src/hands.js'
 import { beginDeal, createPosition, dispatch, legalReturn, newMatch } from '../src/deal.js'
 import { chooseAction } from '../src/ai.js'
-import { exportDeal } from '../src/export.js'
+import { analysisHandoff, assembleExportText, exportDeal, formatDeal } from '../src/export.js'
 import { finishedSample, readyToReturn } from '../src/sample.js'
 
 function cards(list) {
@@ -491,6 +491,103 @@ test('a finished deal exports tribute, plays, rank, and the level change', () =>
   assert.ok(text.includes(rankLine))
   assert.match(text, /过级结果: 东西方升级3级，2->5/)
   assert.match(text, /结束后东西方: 5/)
+})
+
+test('export text is the analysis handoff plus the complete original record', () => {
+  const match = finishedSample()
+  const deal = match.current
+  const body = formatDeal(deal, match)
+  const handoff = analysisHandoff(match)
+  const text = exportDeal(match)
+  assert.equal(match.mode, 'hotseat')
+  assert.equal(assembleExportText(body, match), text)
+  assert.equal(text, `${handoff}\n\n${body}`)
+  assert.equal(text.startsWith(handoff), true)
+  assert.equal(text.endsWith(body), true)
+  assert.match(body, /^掼蛋对局记录\n/)
+  assert.equal(body.includes('规则基准'), false)
+  assert.equal(text.includes('本局你是南家'), false)
+  assert.equal(text.includes('本局你是'), false)
+  assert.match(handoff, /这是一局掼蛋对局记录/)
+  assert.equal(handoff.includes('体总 2022《竞技掼蛋竞赛规则（试行）》'), true)
+  assert.match(handoff, /本局是热座位模式，没有单一的「你」，请勿假定某一座位是你。/)
+  assert.match(handoff, /请只根据这份记录分析本局：各家决策、可能的失误与替代打法、牌局进程，以及进贡 \/ 还贡/)
+  assert.match(handoff, /不要编造、假设或断言记录中没有的事件/)
+  assert.equal(handoff.endsWith('以下是完整对局记录。'), true)
+  assert.equal(handoff.includes('掼'), true)
+  assert.equal('掼'.codePointAt(0), 0x63bc)
+  const forbidden = [0x63f3, 0x6363, 0x8d50, 0x63f2, 0x63b4, 0x63c0, 0x63f6, 0x63c6]
+  for (const cp of forbidden) {
+    assert.equal([...handoff].some((ch) => ch.codePointAt(0) === cp), false)
+    assert.equal([...text].some((ch) => ch.codePointAt(0) === cp), false)
+  }
+  assert.equal(assembleExportText(body, match), text)
+  const main = readFileSync('src/main.js', 'utf8')
+  assert.match(main, /复制到剪贴板/)
+  assert.match(main, /data-act="copy-export"/)
+  assert.match(main, /data-act="download-export"/)
+
+  const south = { ...match, mode: 'ai', humanSeat: 0 }
+  const southText = exportDeal(south)
+  const southHandoff = analysisHandoff(south)
+  const southBody = formatDeal(south.current, south)
+  assert.equal(southText, `${southHandoff}\n\n${southBody}`)
+  assert.match(southHandoff, /本局你是南家。/)
+  assert.match(southHandoff, /请只根据这份记录分析本局。请只针对你的决策给出关键判断、可能的失误与替代打法；其他三家只作上下文，不要把优化建议对准他们。进贡 \/ 还贡与牌局进程仍按完整记录分析，但建议对象是你。/)
+  assert.equal(analysisHandoff(newMatch()), analysisHandoff(south))
+  const north = { ...match, mode: 'ai', humanSeat: 2 }
+  const northHandoff = analysisHandoff(north)
+  assert.match(northHandoff, /本局你是北家。/)
+  assert.equal(northHandoff.includes('本局你是南家'), false)
+  assert.match(northHandoff, /请只针对你的决策/)
+  assert.equal(exportDeal(north).startsWith(`${northHandoff}\n\n`), true)
+  for (const cp of forbidden) {
+    assert.equal([...southHandoff].some((ch) => ch.codePointAt(0) === cp), false)
+    assert.equal([...northHandoff].some((ch) => ch.codePointAt(0) === cp), false)
+  }
+})
+
+function functionSource(source, name) {
+  const start = source.indexOf(`function ${name}(`)
+  assert.ok(start >= 0, name)
+  const brace = source.indexOf('{', start)
+  let depth = 0
+  for (let i = brace; i < source.length; i++) {
+    if (source[i] === '{') depth += 1
+    else if (source[i] === '}') {
+      depth -= 1
+      if (depth === 0) return source.slice(start, i + 1)
+    }
+  }
+  throw new Error(`unclosed ${name}`)
+}
+
+test('copy and download emit the same exportDeal document', () => {
+  const main = readFileSync('src/main.js', 'utf8')
+  const open = functionSource(main, 'openExport')
+  const copy = functionSource(main, 'copyExport')
+  const download = functionSource(main, 'downloadExport')
+  assert.match(open, /exportText = exportDeal\(state\)/)
+  assert.equal(copy.includes('exportDeal'), false)
+  assert.match(copy, /const text = exportText/)
+  assert.match(copy, /writer\(text\)/)
+  assert.match(copy, /copyWithExecCommand\(text\)/)
+  assert.match(download, /if \(!exportText\) exportText = exportDeal\(state\)/)
+  assert.equal(download.match(/exportDeal\(/g).length, 1)
+  assert.match(download, /new Blob\(\[exportText\]/)
+  for (const body of [open, copy, download]) {
+    assert.equal(body.includes('formatDeal'), false)
+    assert.equal(body.includes('assembleExportText'), false)
+    assert.equal(body.includes('analysisHandoff'), false)
+  }
+
+  const hotseat = finishedSample()
+  const vsSouth = { ...hotseat, mode: 'ai', humanSeat: 0 }
+  const vsNorth = { ...hotseat, mode: 'ai', humanSeat: 2 }
+  for (const match of [hotseat, vsSouth, vsNorth]) {
+    const body = formatDeal(match.current, match)
+    assert.equal(exportDeal(match), assembleExportText(body, match))
+  }
 })
 
 test('visible copy says 掼蛋', () => {

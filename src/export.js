@@ -48,8 +48,39 @@ export function formatDeal(deal, match) {
   return `${lines.join('\n')}\n`
 }
 
+const RULES_BASELINE = '体总 2022《竞技掼蛋竞赛规则（试行）》'
+
+export function analysisHandoff(match) {
+  const lines = [
+    '这是一局掼蛋对局记录。',
+    `规则基准：${RULES_BASELINE}。`,
+  ]
+  if (match.mode === 'hotseat') {
+    lines.push(
+      '本局是热座位模式，没有单一的「你」，请勿假定某一座位是你。',
+      '请只根据这份记录分析本局：各家决策、可能的失误与替代打法、牌局进程，以及进贡 / 还贡。',
+    )
+  } else {
+    lines.push(
+      `本局你是${SEAT_NAME[match.humanSeat]}。`,
+      '请只根据这份记录分析本局。请只针对你的决策给出关键判断、可能的失误与替代打法；其他三家只作上下文，不要把优化建议对准他们。进贡 / 还贡与牌局进程仍按完整记录分析，但建议对象是你。',
+    )
+  }
+  lines.push(
+    '不要编造、假设或断言记录中没有的事件。',
+    '以下是完整对局记录。',
+  )
+  return lines.join('\n')
+}
+
+export function assembleExportText(recordBody, match) {
+  const body = String(recordBody)
+  const normalized = body.endsWith('\n') ? body : `${body}\n`
+  return `${analysisHandoff(match)}\n\n${normalized}`
+}
+
 export function exportDeal(match) {
   const deal = match.current && match.current.result ? match.current : match.archive
   if (!deal || !deal.result) return ''
-  return formatDeal(deal, match)
+  return assembleExportText(formatDeal(deal, match), match)
 }
