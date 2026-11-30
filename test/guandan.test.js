@@ -547,6 +547,49 @@ test('export text is the analysis handoff plus the complete original record', ()
   }
 })
 
+function functionSource(source, name) {
+  const start = source.indexOf(`function ${name}(`)
+  assert.ok(start >= 0, name)
+  const brace = source.indexOf('{', start)
+  let depth = 0
+  for (let i = brace; i < source.length; i++) {
+    if (source[i] === '{') depth += 1
+    else if (source[i] === '}') {
+      depth -= 1
+      if (depth === 0) return source.slice(start, i + 1)
+    }
+  }
+  throw new Error(`unclosed ${name}`)
+}
+
+test('copy and download emit the same exportDeal document', () => {
+  const main = readFileSync('src/main.js', 'utf8')
+  const open = functionSource(main, 'openExport')
+  const copy = functionSource(main, 'copyExport')
+  const download = functionSource(main, 'downloadExport')
+  assert.match(open, /exportText = exportDeal\(state\)/)
+  assert.equal(copy.includes('exportDeal'), false)
+  assert.match(copy, /const text = exportText/)
+  assert.match(copy, /writer\(text\)/)
+  assert.match(copy, /copyWithExecCommand\(text\)/)
+  assert.match(download, /if \(!exportText\) exportText = exportDeal\(state\)/)
+  assert.equal(download.match(/exportDeal\(/g).length, 1)
+  assert.match(download, /new Blob\(\[exportText\]/)
+  for (const body of [open, copy, download]) {
+    assert.equal(body.includes('formatDeal'), false)
+    assert.equal(body.includes('assembleExportText'), false)
+    assert.equal(body.includes('analysisHandoff'), false)
+  }
+
+  const hotseat = finishedSample()
+  const vsSouth = { ...hotseat, mode: 'ai', humanSeat: 0 }
+  const vsNorth = { ...hotseat, mode: 'ai', humanSeat: 2 }
+  for (const match of [hotseat, vsSouth, vsNorth]) {
+    const body = formatDeal(match.current, match)
+    assert.equal(exportDeal(match), assembleExportText(body, match))
+  }
+})
+
 test('visible copy says 掼蛋', () => {
   const files = []
   const consider = (path) => {
